@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>PICOPON8 - Mobile Fantasy Console</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="play">
+  <!-- Play Mode View -->
+  <main id="play-view" class="play-view" aria-label="プレイ画面">
+    <header class="console-bar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">PICOPON8</span>
+      </div>
+      <div class="console-actions">
+        <button id="btn-mute" class="pill-btn" type="button" aria-pressed="false" title="音声オン/オフ">SFX: ON</button>
+        <button id="btn-reset" class="pill-btn" type="button" title="リセット">RST</button>
+        <button id="btn-to-editor" class="pill-btn primary" type="button" title="エディタへ切替">EDIT</button>
+      </div>
+    </header>
+
+    <section class="screen-slot" aria-label="ゲーム画面">
+      <div class="screen-bezel">
+        <canvas id="play-canvas" width="128" height="128"></canvas>
+      </div>
+    </section>
+
+    <section class="dpad-slot" aria-label="十字キー">
+      <div id="dpad" class="dpad" role="group" aria-label="方向キー">
+        <div class="dpad-cross">
+          <div class="dpad-arm dpad-up" data-dir="up">▲</div>
+          <div class="dpad-arm dpad-left" data-dir="left">◀</div>
+          <div class="dpad-center"></div>
+          <div class="dpad-arm dpad-right" data-dir="right">▶</div>
+          <div class="dpad-arm dpad-down" data-dir="down">▼</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ab-slot" aria-label="アクションボタン">
+      <div class="ab-pad">
+        <button id="btn-b" class="action-btn btn-b" type="button" aria-label="Bボタン">
+          <span class="btn-label">B</span>
+          <span class="btn-sub">X/V</span>
+        </button>
+        <button id="btn-a" class="action-btn btn-a" type="button" aria-label="Aボタン">
+          <span class="btn-label">A</span>
+          <span class="btn-sub">Z/C</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Editor Mode View -->
+  <section id="editor-view" class="editor-view" aria-label="エディタ画面" hidden>
+    <header class="editor-header">
+      <div class="mini-preview-wrap">
+        <canvas id="mini-canvas" width="128" height="128"></canvas>
+      </div>
+      <div class="editor-controls">
+        <div class="editor-btn-row">
+          <button id="btn-run" class="ed-btn run" type="button">RUN</button>
+          <button id="btn-stop" class="ed-btn stop" type="button">STOP</button>
+          <button id="btn-save" class="ed-btn" type="button">SAVE</button>
+          <button id="btn-load" class="ed-btn" type="button">LOAD</button>
+          <button id="btn-to-play" class="ed-btn play" type="button">PLAY</button>
+        </div>
+        <div class="editor-meta-row">
+          <select id="template-select" class="template-select" aria-label="テンプレート選択">
+            <option value="">-- テンプレート --</option>
+          </select>
+          <span id="editor-status" class="editor-status" role="status">READY</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="editor-main">
+      <div id="line-numbers" class="line-numbers" aria-hidden="true">1</div>
+      <textarea
+        id="code-editor"
+        class="code-editor"
+        spellcheck="false"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        wrap="off"
+        aria-label="ゲームコードエディタ"
+      ></textarea>
+    </div>
+
+    <footer id="helper-bar" class="helper-bar" aria-label="コード入力補助バー">
+      <div class="helper-tabs" role="tablist">
+        <button class="helper-tab active" data-tab="api" type="button" role="tab" aria-selected="true">API / 構文</button>
+        <button class="helper-tab" data-tab="symbols" type="button" role="tab" aria-selected="false">記号・括弧</button>
+        <button class="helper-tab" data-tab="cursor" type="button" role="tab" aria-selected="false">カーソル</button>
+        <button class="helper-tab" data-tab="colors" type="button" role="tab" aria-selected="false">色 (0-15)</button>
+      </div>
+      <div id="helper-keys" class="helper-keys"></div>
+    </footer>
+  </section>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
