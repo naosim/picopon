@@ -37,6 +37,7 @@ class PicoponConsole {
     this._setupInput();
     this._setupEditor();
     this._setupPlayControls();
+    this._setupViewportSync();
 
     this._lastTime = 0;
     this._accumulator = 0;
@@ -63,6 +64,7 @@ class PicoponConsole {
       textarea: document.getElementById('code-editor'),
       lineNumbersEl: document.getElementById('line-numbers'),
       templateSelectEl: document.getElementById('template-select'),
+      cursorPosEl: document.getElementById('cursor-pos'),
       statusEl: document.getElementById('editor-status'),
       helperTabsEl: document.getElementById('helper-tabs') || document.querySelector('.helper-tabs'),
       helperKeysEl: document.getElementById('helper-keys'),
@@ -96,6 +98,45 @@ class PicoponConsole {
     });
   }
 
+  _setupViewportSync() {
+    this._baseViewportHeight = window.visualViewport
+      ? window.visualViewport.height
+      : window.innerHeight;
+
+    const syncViewport = () => {
+      if (this.mode !== 'editor') return;
+      const vv = window.visualViewport;
+      const vh = vv ? vv.height : window.innerHeight;
+      const offsetTop = vv ? vv.offsetTop : 0;
+
+      if (vh > this._baseViewportHeight) {
+        this._baseViewportHeight = vh;
+      }
+
+      document.documentElement.style.setProperty('--vv-height', `${Math.round(vh)}px`);
+      document.documentElement.style.setProperty('--vv-offset-top', `${Math.round(offsetTop)}px`);
+
+      const isKeyboardOpen = vh < this._baseViewportHeight * 0.78 || vh < 440;
+      this.editorView.classList.toggle('keyboard-open', isKeyboardOpen);
+
+      if (window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+    };
+
+    this._syncViewport = syncViewport;
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewport);
+      window.visualViewport.addEventListener('scroll', syncViewport);
+    }
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', () => {
+      this._baseViewportHeight = 0;
+      setTimeout(syncViewport, 120);
+    });
+  }
+
   setMode(mode) {
     this.mode = mode === 'editor' ? 'editor' : 'play';
     document.body.dataset.mode = this.mode;
@@ -104,10 +145,16 @@ class PicoponConsole {
     if (this.mode === 'editor') {
       this.playView.hidden = true;
       this.editorView.hidden = false;
+      this._baseViewportHeight = window.visualViewport
+        ? window.visualViewport.height
+        : window.innerHeight;
+      this._syncViewport();
       this.editor.updateLineNumbers();
+      this.editor.updateCursorPosition();
     } else {
       this.editorView.hidden = true;
       this.playView.hidden = false;
+      this.editorView.classList.remove('keyboard-open');
     }
     this._blitActiveCanvas();
   }

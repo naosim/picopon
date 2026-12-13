@@ -189,6 +189,7 @@ export class CodeEditor {
     textarea,
     lineNumbersEl,
     templateSelectEl,
+    cursorPosEl,
     statusEl,
     helperTabsEl,
     helperKeysEl,
@@ -204,6 +205,7 @@ export class CodeEditor {
     this.textarea = textarea;
     this.lineNumbersEl = lineNumbersEl;
     this.templateSelectEl = templateSelectEl;
+    this.cursorPosEl = cursorPosEl;
     this.statusEl = statusEl;
 
     this.onRun = onRun;
@@ -215,6 +217,7 @@ export class CodeEditor {
       tabsContainer: helperTabsEl,
       keysContainer: helperKeysEl,
       onCodeChange: () => this.updateLineNumbers(),
+      onCursorChange: () => this.updateCursorPosition(),
     });
 
     this._populateTemplates();
@@ -232,7 +235,12 @@ export class CodeEditor {
   }
 
   _bindEvents({ btnRun, btnStop, btnSave, btnLoad, btnToPlay }) {
-    this.textarea.addEventListener('input', () => this.updateLineNumbers());
+    this.textarea.addEventListener('input', () => {
+      this.updateLineNumbers();
+      this.updateCursorPosition();
+    });
+    this.textarea.addEventListener('click', () => this.updateCursorPosition());
+    this.textarea.addEventListener('keyup', () => this.updateCursorPosition());
     this.textarea.addEventListener('scroll', () => {
       this.lineNumbersEl.scrollTop = this.textarea.scrollTop;
     });
@@ -272,6 +280,17 @@ export class CodeEditor {
   setCode(code) {
     this.textarea.value = code;
     this.updateLineNumbers();
+    this.updateCursorPosition();
+  }
+
+  updateCursorPosition() {
+    if (!this.cursorPosEl) return;
+    const pos = this.textarea.selectionStart ?? 0;
+    const before = this.textarea.value.slice(0, pos);
+    const lines = before.split('\n');
+    const line = lines.length;
+    const col = lines[lines.length - 1].length + 1;
+    this.cursorPosEl.textContent = `Ln ${line}:${col}`;
   }
 
   updateLineNumbers() {

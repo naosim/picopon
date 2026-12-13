@@ -181,11 +181,12 @@ export function backspaceAtCursor(value, selStart, selEnd) {
  * Attach mobile helper bar tabs, key rendering, and textarea keyboard helpers.
  */
 export class EditorHelperBar {
-  constructor({ textarea, tabsContainer, keysContainer, onCodeChange }) {
+  constructor({ textarea, tabsContainer, keysContainer, onCodeChange, onCursorChange }) {
     this.textarea = textarea;
     this.tabsContainer = tabsContainer;
     this.keysContainer = keysContainer;
     this.onCodeChange = onCodeChange || (() => {});
+    this.onCursorChange = onCursorChange || (() => {});
     this.activeTab = 'api';
 
     this._bindTabs();
@@ -194,10 +195,14 @@ export class EditorHelperBar {
   }
 
   _bindTabs() {
-    this.tabsContainer.addEventListener('pointerdown', (e) => {
+    this.tabsContainer.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.helper-tab')) {
+        e.preventDefault();
+      }
+    });
+    this.tabsContainer.addEventListener('click', (e) => {
       const btn = e.target.closest('.helper-tab');
       if (!btn) return;
-      e.preventDefault();
       this.activeTab = btn.dataset.tab;
       for (const tabEl of this.tabsContainer.querySelectorAll('.helper-tab')) {
         const isActive = tabEl.dataset.tab === this.activeTab;
@@ -224,11 +229,35 @@ export class EditorHelperBar {
     });
   }
 
+  _ensureCursorVisible() {
+    const ta = this.textarea;
+    const pos = ta.selectionStart ?? 0;
+    const lineIndex = ta.value.slice(0, pos).split('\n').length - 1;
+    const style = typeof getComputedStyle === 'function' ? getComputedStyle(ta) : null;
+    const lineHeight = parseFloat(style?.lineHeight) || 19.5;
+    const paddingTop = parseFloat(style?.paddingTop) || 10;
+    const cursorTop = paddingTop + lineIndex * lineHeight;
+    const cursorBottom = cursorTop + lineHeight;
+
+    if (cursorTop < ta.scrollTop) {
+      ta.scrollTop = Math.max(0, cursorTop - paddingTop);
+    } else if (cursorBottom > ta.scrollTop + ta.clientHeight) {
+      ta.scrollTop = cursorBottom - ta.clientHeight + paddingTop;
+    }
+  }
+
   _applyEdit(nextValue, selStart, selEnd) {
     this.textarea.value = nextValue;
-    this.textarea.focus();
     this.textarea.setSelectionRange(selStart, selEnd);
+    this._ensureCursorVisible();
     this.onCodeChange();
+    this.onCursorChange();
+  }
+
+  _setCursorPosition(start, end = start) {
+    this.textarea.setSelectionRange(start, end);
+    this._ensureCursorVisible();
+    this.onCursorChange();
   }
 
   _handleKeyTap(item) {
@@ -262,38 +291,32 @@ export class EditorHelperBar {
     switch (item.action) {
       case 'left': {
         const pos = moveCursorHorizontal(value, selectionStart, -1);
-        ta.focus();
-        ta.setSelectionRange(pos, pos);
+        this._setCursorPosition(pos);
         break;
       }
       case 'right': {
         const pos = moveCursorHorizontal(value, selectionEnd, 1);
-        ta.focus();
-        ta.setSelectionRange(pos, pos);
+        this._setCursorPosition(pos);
         break;
       }
       case 'up': {
         const pos = moveCursorVertical(value, selectionStart, -1);
-        ta.focus();
-        ta.setSelectionRange(pos, pos);
+        this._setCursorPosition(pos);
         break;
       }
       case 'down': {
         const pos = moveCursorVertical(value, selectionEnd, 1);
-        ta.focus();
-        ta.setSelectionRange(pos, pos);
+        this._setCursorPosition(pos);
         break;
       }
       case 'home': {
         const pos = moveCursorLineEdge(value, selectionStart, false);
-        ta.focus();
-        ta.setSelectionRange(pos, pos);
+        this._setCursorPosition(pos);
         break;
       }
       case 'end': {
         const pos = moveCursorLineEdge(value, selectionEnd, true);
-        ta.focus();
-        ta.setSelectionRange(pos, pos);
+        this._setCursorPosition(pos);
         break;
       }
       case 'tab': {
@@ -314,6 +337,12 @@ export class EditorHelperBar {
     }
   }
 
+  _bindHelperButton(btn, item) {
+    // Preserve textarea focus if already open, without triggering focus when closed.
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    btn.addEventListener('click', () => this._handleKeyTap(item));
+  }
+
   renderKeys() {
     this.keysContainer.innerHTML = '';
 
@@ -328,10 +357,7 @@ export class EditorHelperBar {
         const label = document.createElement('span');
         label.textContent = String(idx);
         btn.append(box, label);
-        btn.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          this._handleKeyTap({ text: String(idx) });
-        });
+        this._bindHelperButton(btn, { text: String(idx) });
         this.keysContainer.appendChild(btn);
       });
       return;
@@ -343,10 +369,7 @@ export class EditorHelperBar {
       btn.type = 'button';
       btn.className = 'helper-key';
       btn.textContent = item.label;
-      btn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        this._handleKeyTap(item);
-      });
+      this._bindHelperButton(btn, item);
       this.keysContainer.appendChild(btn);
     }
   }
