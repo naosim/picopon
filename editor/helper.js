@@ -1,17 +1,28 @@
 import { PALETTE } from '../core/vram.js';
 
 export const HELPER_TABS = {
-  api: [
-    { label: 'cls(0)', text: 'cls(0)', cursorOffset: 5 },
-    { label: 'pset()', text: 'pset(x, y, 7)', cursorOffset: 5 },
-    { label: 'rectfill()', text: 'rectfill(x, y, w, h, 8)', cursorOffset: 9 },
-    { label: 'circfill()', text: 'circfill(x, y, r, 10)', cursorOffset: 9 },
-    { label: 'line()', text: 'line(x0, y0, x1, y1, 7)', cursorOffset: 5 },
-    { label: 'spr()', text: 'spr(0, x, y)', cursorOffset: 4 },
-    { label: 'print()', text: 'print("HELLO", 4, 4, 7)', cursorOffset: 7 },
-    { label: 'btn()', text: 'btn(0)', cursorOffset: 4 },
-    { label: 'btnp()', text: 'btnp(4)', cursorOffset: 5 },
-    { label: 'sfx()', text: 'sfx(0)', cursorOffset: 4 },
+  apiLogic: [
+    { label: 'input.btn()', text: 'input.btn(0)', cursorOffset: 10 },
+    { label: 'input.btnp()', text: 'input.btnp(4)', cursorOffset: 11 },
+    { label: 'sfx event', text: "{ type: 'sfx', id: 0 }", cursorOffset: 20 },
+    { label: 'tone event', text: "{ type: 'tone', freq: 440, duration: 0.1 }", cursorOffset: 22 },
+    { label: 'flr()', text: 'flr()', cursorOffset: 4 },
+    { label: 'rnd()', text: 'rnd(1)', cursorOffset: 4 },
+    { label: 'mid()', text: 'mid(0, x, 120)', cursorOffset: 7 },
+    { label: 'abs()', text: 'abs()', cursorOffset: 4 },
+    { label: 'if(){}', text: 'if () {\n  \n}', cursorOffset: 4 },
+    { label: 'for(){}', text: 'for (let i = 0; i < 10; i++) {\n  \n}', cursorOffset: 33 },
+    { label: 'function', text: 'function name() {\n  \n}', cursorOffset: 9 },
+  ],
+  apiDraw: [
+    { label: 'cls(0)', text: 'drawApi.cls(0)', cursorOffset: 13 },
+    { label: 'pset()', text: 'drawApi.pset(x, y, 7)', cursorOffset: 13 },
+    { label: 'rectfill()', text: 'drawApi.rectfill(x, y, w, h, 8)', cursorOffset: 17 },
+    { label: 'circfill()', text: 'drawApi.circfill(x, y, r, 10)', cursorOffset: 17 },
+    { label: 'line()', text: 'drawApi.line(x0, y0, x1, y1, 7)', cursorOffset: 13 },
+    { label: 'spr()', text: 'drawApi.spr(0, x, y)', cursorOffset: 12 },
+    { label: 'print()', text: 'drawApi.print("HELLO", 4, 4, 7)', cursorOffset: 15 },
+    { label: 'sprdata()', text: 'drawApi.sprdata(8, [\n  "00000000",\n])', cursorOffset: 16 },
     { label: 'if(){}', text: 'if () {\n  \n}', cursorOffset: 4 },
     { label: 'for(){}', text: 'for (let i = 0; i < 10; i++) {\n  \n}', cursorOffset: 33 },
     { label: 'function', text: 'function name() {\n  \n}', cursorOffset: 9 },
@@ -181,17 +192,34 @@ export function backspaceAtCursor(value, selStart, selEnd) {
  * Attach mobile helper bar tabs, key rendering, and textarea keyboard helpers.
  */
 export class EditorHelperBar {
-  constructor({ textarea, tabsContainer, keysContainer, onCodeChange, onCursorChange }) {
+  constructor({
+    textarea,
+    tabsContainer,
+    keysContainer,
+    onCodeChange,
+    onCursorChange,
+    activePane = 'logic',
+  }) {
     this.textarea = textarea;
     this.tabsContainer = tabsContainer;
     this.keysContainer = keysContainer;
     this.onCodeChange = onCodeChange || (() => {});
     this.onCursorChange = onCursorChange || (() => {});
     this.activeTab = 'api';
+    this.activePane = activePane === 'draw' ? 'draw' : 'logic';
 
     this._bindTabs();
     this._bindTextareaShortcuts();
     this.renderKeys();
+  }
+
+  setPane(pane) {
+    const nextPane = pane === 'draw' ? 'draw' : 'logic';
+    if (this.activePane === nextPane) return;
+    this.activePane = nextPane;
+    if (this.activeTab === 'api') {
+      this.renderKeys();
+    }
   }
 
   _bindTabs() {
@@ -363,7 +391,12 @@ export class EditorHelperBar {
       return;
     }
 
-    const items = HELPER_TABS[this.activeTab] || [];
+    const items =
+      this.activeTab === 'api'
+        ? this.activePane === 'draw'
+          ? HELPER_TABS.apiDraw
+          : HELPER_TABS.apiLogic
+        : HELPER_TABS[this.activeTab] || [];
     for (const item of items) {
       const btn = document.createElement('button');
       btn.type = 'button';

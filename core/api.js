@@ -181,10 +181,72 @@ function parseSpriteRows(rows) {
   return buf;
 }
 
+export const MATH_HELPERS = Object.freeze({
+  flr: Math.floor,
+  abs: Math.abs,
+  min: Math.min,
+  max: Math.max,
+  sqrt: Math.sqrt,
+  sin: Math.sin,
+  cos: Math.cos,
+  rnd(max = 1) {
+    return Math.random() * max;
+  },
+  mid(a, b, c) {
+    return Math.max(a, Math.min(b, c));
+  },
+  sgn(n) {
+    return n > 0 ? 1 : n < 0 ? -1 : 0;
+  },
+});
+
+function isPlainOrArray(val) {
+  if (val === null || typeof val !== 'object') return false;
+  if (Array.isArray(val)) return true;
+  const proto = Object.getPrototypeOf(val);
+  return proto === Object.prototype || proto === null;
+}
+
 /**
- * Create the game-facing API object bound to VRAM, InputManager, and AudioEngine.
+ * Create a read-only snapshot for draw() without exposing mutable references to
+ * the state used by subsequent update() calls.
  */
-export function createAPI(vram, input, audio) {
+export function createReadOnlyState(root) {
+  if (!isPlainOrArray(root)) return root;
+  const cache = new WeakMap();
+
+  function clone(target) {
+    if (!isPlainOrArray(target)) return target;
+    const existing = cache.get(target);
+    if (existing) return existing;
+
+    const snapshot = Array.isArray(target)
+      ? []
+      : Object.create(Object.getPrototypeOf(target));
+    cache.set(target, snapshot);
+
+    for (const key of Reflect.ownKeys(target)) {
+      if (Array.isArray(target) && key === 'length') continue;
+      const descriptor = Object.getOwnPropertyDescriptor(target, key);
+      if (!descriptor) continue;
+      Object.defineProperty(snapshot, key, {
+        value: clone(target[key]),
+        enumerable: descriptor.enumerable,
+        writable: true,
+        configurable: true,
+      });
+    }
+
+    return Object.freeze(snapshot);
+  }
+
+  return clone(root);
+}
+
+/**
+ * Create the drawing-only API object bound to VRAM (no input or audio access).
+ */
+export function createDrawAPI(vram) {
   let currentColor = 7;
   const sprites = new Map();
 
@@ -209,8 +271,7 @@ export function createAPI(vram, input, audio) {
     }
   }
 
-  const api = {
-    // --- Drawing API ---
+  return Object.freeze({
     cls(col = 0) {
       vram.clear(col);
     },
@@ -407,55 +468,51 @@ export function createAPI(vram, input, audio) {
         cursorX += 4;
       }
     },
-
-    // --- Input API ---
-    btn(i) {
-      return input.btn(i);
-    },
-
-    btnp(i) {
-      return input.btnp(i);
-    },
-
-    // --- Audio API ---
-    sfx(id) {
-      audio?.sfx(id);
-    },
-
-    tone(freq, duration, wave, volume) {
-      audio?.tone(freq, duration, wave, volume);
-    },
-
-    // --- Utility Math Helpers ---
-    flr: Math.floor,
-    abs: Math.abs,
-    min: Math.min,
-    max: Math.max,
-    sqrt: Math.sqrt,
-    sin: Math.sin,
-    cos: Math.cos,
-    rnd(max = 1) {
-      return Math.random() * max;
-    },
-    mid(a, b, c) {
-      return Math.max(a, Math.min(b, c));
-    },
-    sgn(n) {
-      return n > 0 ? 1 : n < 0 ? -1 : 0;
-    },
-  };
-
-  return api;
+  });
 }
 
 /**
- * Compile user cartridge source code with PICOPON8 API bindings in scope.
- * Returns lifecycle hooks { _init, _update, _draw }.
+ * Create a read-only input facade passed to logic.update(state, input, world).
  */
-export function compileCartridge(code, api) {
-  const keys = Object.keys(api);
-  const values = keys.map((k) => api[k]);
-  const wrapped = `"use strict";\n${code}\nreturn {\n  _init: typeof _init === 'function' ? _init : null,\n  _update: typeof _update === 'function' ? _update : null,\n  _draw: typeof _draw === 'function' ? _draw : null,\n};`;
+export function createInputView(input) {
+  return Object.freeze({
+    btn(i) {
+      return input.btn(i);
+    },
+    btnp(i) {
+      return input.btnp(i);
+    },
+  });
+}
+
+/**
+ * Create immutable world metadata passed to init, update, and draw.
+ */
+export function createWorld(width, height, fps) {
+  return Object.freeze({ width, height, fps });
+}
+
+/**
+ * Compile Logic script (init / update).
+ * Intentionally excludes drawApi and audioApi to prevent side effects in logic.
+ */
+export function compileLogic(code) {
+  const keys = Object.keys(MATH_HELPERS);
+  const values = keys.map((k) => MATH_HELPERS[k]);
+  const wrapped = `"use strict";\n${code}\nreturn {\n  init: typeof init === 'function' ? init : null,\n  update: typeof update === 'function' ? update : null,\n};`;
+  const factory = new Function(...keys, wrapped);
+  return factory(...values);
+}
+
+/**
+ * Compile Draw script (draw).
+ * Exposes math helpers and drawApi (for top-level sprdata definitions),
+ * without input or audio APIs.
+ */
+export function compileDraw(code, drawApi) {
+  const keys = [...Object.keys(MATH_HELPERS), 'drawApi'];
+  const values = [...Object.keys(MATH_HELPERS).map((k) => MATH_HELPERS[k]), drawApi];
+  const wrapped = `"use strict";\n${code}\nreturn {\n  draw: typeof draw === 'function' ? draw : null,\n};`;
   const factory = new Function(...keys, wrapped);
   return factory(...values);
 }
