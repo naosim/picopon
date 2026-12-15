@@ -1,5 +1,5 @@
 import { VRAM, SCREEN_WIDTH, SCREEN_HEIGHT } from './core/vram.js';
-import { createAPI, compileCartridge } from './core/api.js';
+import { CartridgeRuntime } from './core/runtime.js';
 import { InputManager } from './core/input.js';
 import { AudioEngine } from './core/audio.js';
 import { CodeEditor } from './editor/editor.js';
@@ -11,7 +11,6 @@ class PicoponConsole {
   constructor() {
     this.mode = 'play';
     this.running = false;
-    this.hooks = { _init: null, _update: null, _draw: null };
 
     this.vram = new VRAM();
     this.audio = new AudioEngine();
@@ -19,7 +18,12 @@ class PicoponConsole {
       onFirstInteraction: () => this.audio.ensureContext(),
       shouldCaptureKeyboard: () => this.mode === 'play',
     });
-    this.api = createAPI(this.vram, this.input, this.audio);
+    this.runtime = new CartridgeRuntime({
+      vram: this.vram,
+      input: this.input,
+      audio: this.audio,
+      fps: FPS,
+    });
 
     this.playView = document.getElementById('play-view');
     this.editorView = document.getElementById('editor-view');
@@ -63,6 +67,7 @@ class PicoponConsole {
     this.editor = new CodeEditor({
       textarea: document.getElementById('code-editor'),
       lineNumbersEl: document.getElementById('line-numbers'),
+      codeTabsEl: document.getElementById('code-tabs'),
       templateSelectEl: document.getElementById('template-select'),
       cursorPosEl: document.getElementById('cursor-pos'),
       statusEl: document.getElementById('editor-status'),
@@ -73,7 +78,7 @@ class PicoponConsole {
       btnSave: document.getElementById('btn-save'),
       btnLoad: document.getElementById('btn-load'),
       btnToPlay: document.getElementById('btn-to-play'),
-      onRun: (code) => this.runCode(code),
+      onRun: (cartridge) => this.runCode(cartridge),
       onStop: () => this.stop(),
       onSwitchToPlay: () => this.setMode('play'),
     });
@@ -159,17 +164,9 @@ class PicoponConsole {
     this._blitActiveCanvas();
   }
 
-  runCode(code) {
-    this.input.reset();
+  runCode(cartridge) {
     try {
-      this.hooks = compileCartridge(code, this.api);
-      this.vram.clear(0);
-      if (this.hooks._init) {
-        this.hooks._init();
-      }
-      if (this.hooks._draw) {
-        this.hooks._draw();
-      }
+      this.runtime.load(cartridge);
       this.running = true;
       this._accumulator = 0;
       this.editor.setStatus('RUNNING (30FPS)', 'ok');
@@ -191,10 +188,10 @@ class PicoponConsole {
     this.editor.setStatus(`ERR: ${msg}`, 'error');
 
     this.vram.clear(2);
-    this.api.rect(2, 2, 124, 124, 8);
-    this.api.print('RUNTIME ERROR', 6, 8, 10);
+    this.runtime.drawApi.rect(2, 2, 124, 124, 8);
+    this.runtime.drawApi.print('RUNTIME ERROR', 6, 8, 10);
     const wrapped = this._wrapText(msg, 28).slice(0, 14).join('\n');
-    this.api.print(wrapped, 6, 20, 7);
+    this.runtime.drawApi.print(wrapped, 6, 20, 7);
     this._blitActiveCanvas();
   }
 
@@ -217,13 +214,7 @@ class PicoponConsole {
   _stepFrame() {
     if (!this.running) return;
     try {
-      this.input.update();
-      if (this.hooks._update) {
-        this.hooks._update();
-      }
-      if (this.hooks._draw) {
-        this.hooks._draw();
-      }
+      this.runtime.step();
       this._blitActiveCanvas();
     } catch (err) {
       this._handleRuntimeError(err);
